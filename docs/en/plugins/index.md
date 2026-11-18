@@ -71,10 +71,26 @@ npm install @pku-uaaa/plugin-iaaa
     "id": "app-id",
     "name": "My App",
     "key": "app-secret",
-    "redirect": "https://auth.example.com/callback"
+    "redirect": "https://auth.example.com/auth/redirect"
   }
 }
 ```
+
+**Browser flow:** IAAA cannot be framed and popups are not used. The UI leaves
+the page for IAAA and stores the pending flow (purpose, return page, expiry) in
+the tab's `sessionStorage`; `/auth/redirect` resumes it.
+
+- Direct mode (`crossOrigin: false`): `redirect` is this site's `/auth/redirect`,
+  registered with IAAA. IAAA returns `?token=…` there.
+- Relay mode (`crossOrigin: true`): `redirect` is a relay page on another origin
+  that is registered with IAAA. The UI navigates to
+  `<redirect>?relay=1&state=<random>&return=<origin>/auth/redirect&appID=…&appName=…`.
+  The relay checks `return` against its allowlist, sends the user to IAAA, and
+  finally forwards to `<return>#token=…&state=…`; the state must match.
+
+`iaaaAllowRebind` controls rebinding and is published in
+`/.well-known/iaaa-configuration` as `allowRebind`. IAAA credentials cannot be
+unbound.
 
 ## Plugin Architecture
 

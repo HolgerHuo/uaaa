@@ -111,4 +111,19 @@ const handleClick = (ev: MouseEvent | KeyboardEvent, level: number) => {
     toVerify(level)
   }
 }
+
+// An IAAA bind leaves the page; finish it when IAAA returns here.
+const iaaa = useIAAA()
+const { run: completeIAAABind } = useTask(async (token: string, credentialId?: string) => {
+  const resp = await api.user.credential.bind.$put({
+    json: { type: 'iaaa', payload: { token }, credentialId }
+  })
+  await api.checkResponse(resp)
+  await refresh()
+})
+
+onMounted(() => {
+  const result = iaaa.take('bind')
+  if (result.status === 'completed') completeIAAABind(result.token, result.credentialId)
+})
 </script>

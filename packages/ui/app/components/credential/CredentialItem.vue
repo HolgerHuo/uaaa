@@ -23,7 +23,12 @@
     </template>
     <template #append>
       <div class="flex gap-2">
-        <VBtn variant="tonal" prepend-icon="mdi-shield-remove" color="error">
+        <VBtn
+          v-if="unbindable"
+          variant="tonal"
+          prepend-icon="mdi-shield-remove"
+          color="error"
+        >
           {{ t('actions.unbind') }}
           <CredentialBindDialog
             :id="credential._id"
@@ -57,7 +62,7 @@
 <script setup lang="ts">
 import type { ICredentialDoc } from '@uaaa/server'
 
-defineProps<{
+const props = defineProps<{
   credential: ICredentialDoc
 }>()
 const emit = defineEmits<{
@@ -65,6 +70,9 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+
+// IAAA credentials cannot be unbound (enforced by the IAAA plugin).
+const unbindable = computed(() => (props.credential.type as string) !== 'iaaa')
 </script>
 
 <style scoped>

@@ -6,10 +6,14 @@
       </VCardTitle>
       <VDivider />
       <VCardText>
-        <VAlert type="info">
+        <VAlert v-if="expired" type="warning" :text="t('iaaa-request-expired')" />
+        <VAlert v-else type="info">
           {{ t('msg.redirecting') }}
         </VAlert>
       </VCardText>
+      <VCardActions v-if="expired">
+        <VBtn block variant="tonal" :text="t('back-home')" to="/" />
+      </VCardActions>
     </VCard>
   </VContainer>
 </template>
@@ -22,24 +26,23 @@ useHead({
   title: 'Redirect Callback'
 })
 
-const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const authRedirect = useLocalStorage('authRedirect', '')
+const { receive } = useIAAA()
+const expired = ref(false)
 
 onMounted(() => {
-  const value = authRedirect.value
-  authRedirect.value = ''
-  if (value) {
-    if (value === 'false') return
-    const { path, query, hash } = router.resolve(value)
-    router.replace({
-      path,
-      query: { ...query, ...route.query },
-      hash
-    })
-  } else if (!route.query.stub) {
-    router.replace('/')
-  }
+  const returnTo = receive()
+  if (returnTo) router.replace(returnTo)
+  else expired.value = true
 })
 </script>
+
+<i18n>
+zh-Hans:
+  iaaa-request-expired: 北京大学统一身份认证请求已失效或已完成，请重新发起。
+  back-home: 返回首页
+en:
+  iaaa-request-expired: The PKU IAAA request has expired or was already completed. Please start again.
+  back-home: Back to home
+</i18n>
