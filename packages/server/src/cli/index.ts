@@ -7,7 +7,11 @@ import { nanoid } from 'nanoid'
 import { readFile } from 'node:fs/promises'
 import * as t from 'typanion'
 import { App, type IUserClaims } from '../index.js'
-import { rAppId } from '../util/index.js'
+import {
+  rAppId,
+  terminateAppTokensExceptUsers,
+  terminateAppTokensForUsers
+} from '../util/index.js'
 
 abstract class BaseCommand extends Command {
   configJson = Option.String(`--config-json`, {
@@ -360,6 +364,91 @@ class SetPasswordCommand extends BaseCommand {
   }
 }
 
+class UpdateAppCommand extends BaseCommand {
+  static paths = [[`update-app`], [`ua`]]
+  static usage = Command.Usage({
+    description: 'Manage per-app user whitelist and blacklist'
+  })
+
+  appId = Option.String(`-a,--app`, { required: true })
+  enableWhitelist = Option.Boolean(`--enable-whitelist`, { required: false })
+  disableWhitelist = Option.Boolean(`--disable-whitelist`, { required: false })
+  addWhitelist = Option.Array(`--add-whitelist`, { required: false })
+  removeWhitelist = Option.Array(`--remove-whitelist`, { required: false })
+  addBlacklist = Option.Array(`--add-blacklist`, { required: false })
+  removeBlacklist = Option.Array(`--remove-blacklist`, { required: false })
+
+  async execute() {
+    if (this.enableWhitelist && this.disableWhitelist) {
+      throw new Error('Cannot specify both --enable-whitelist and --disable-whitelist')
+    }
+    const app = await this.getApp()
+    try {
+      const appDoc = await app.db.apps.findOne({ _id: this.appId })
+      if (!appDoc) throw new Error(`App ${this.appId} not found`)
+
+      const addedUserIds = [
+        ...new Set([...(this.addWhitelist ?? []), ...(this.addBlacklist ?? [])])
+      ]
+      if (addedUserIds.length) {
+        const count = await app.db.users.countDocuments({ _id: { $in: addedUserIds } })
+        if (count !== addedUserIds.length) {
+          throw new Error('One or more specified user IDs do not exist')
+        }
+      }
+
+      if (this.disableWhitelist) {
+        await app.db.apps.updateOne({ _id: this.appId }, { $unset: { userWhitelist: '' } })
+      } else {
+        if (this.enableWhitelist && appDoc.userWhitelist === undefined) {
+          await app.db.apps.updateOne({ _id: this.appId }, { $set: { userWhitelist: [] } })
+        }
+        if (this.addWhitelist?.length) {
+          await app.db.apps.updateOne(
+            { _id: this.appId },
+            { $addToSet: { userWhitelist: { $each: [...new Set(this.addWhitelist)] } } }
+          )
+        }
+        if (this.removeWhitelist?.length) {
+          await app.db.apps.updateOne(
+            { _id: this.appId },
+            { $pull: { userWhitelist: { $in: this.removeWhitelist } } }
+          )
+        }
+      }
+
+      if (this.addBlacklist?.length) {
+        await app.db.apps.updateOne(
+          { _id: this.appId },
+          { $addToSet: { userBlacklist: { $each: [...new Set(this.addBlacklist)] } } }
+        )
+        await terminateAppTokensForUsers(app.db.tokens, this.appId, [...new Set(this.addBlacklist)])
+      }
+      if (this.removeBlacklist?.length) {
+        await app.db.apps.updateOne(
+          { _id: this.appId },
+          { $pull: { userBlacklist: { $in: this.removeBlacklist } } }
+        )
+      }
+
+      const updated = await app.db.apps.findOne({ _id: this.appId })
+      if (updated?.userWhitelist !== undefined) {
+        await terminateAppTokensExceptUsers(app.db.tokens, this.appId, updated.userWhitelist)
+      }
+
+      console.log(`Updated app ${this.appId}`)
+      console.log(
+        `User Whitelist : ${
+          updated?.userWhitelist !== undefined ? JSON.stringify(updated.userWhitelist) : '[disabled]'
+        }`
+      )
+      console.log(`User Blacklist : ${JSON.stringify(updated?.userBlacklist ?? [])}`)
+    } finally {
+      await app.stop()
+    }
+  }
+}
+
 const [node, app, ...args] = process.argv
 
 const cli = new Cli({
@@ -370,6 +459,7 @@ const cli = new Cli({
 cli.register(ServeCommand)
 cli.register(FindUserCommand)
 cli.register(UpdateUserCommand)
+cli.register(UpdateAppCommand)
 cli.register(FindCredentialCommand)
 cli.register(UpdateCredentialCommand)
 cli.register(RegisterUserCommand)

@@ -1,17 +1,74 @@
 import { randomBytes } from 'node:crypto'
 import { arktypeValidator } from '@hono/arktype-validator'
+import { escapeRegExp } from '@uaaa/core'
+import { type } from 'arktype'
 import { Hono } from 'hono'
 import type { Filter } from 'mongodb'
-import type { IAppDoc } from '../../db/index.js'
+import type { DbManager, IAppDoc } from '../../db/index.js'
 import { tAppManifest } from '../../db/index.js'
+import {
+  BusinessError,
+  formatUserSummary,
+  type IUserSummary,
+  terminateAppTokensExceptUsers,
+  terminateAppTokensForUsers
+} from '../../util/index.js'
 import { idParamValidator, searchQueryValidator } from '../_common.js'
 import { verifyPermission } from '../_middleware.js'
-import { BusinessError } from '../../util/errors.js'
+
+const userIdsBodyValidator = arktypeValidator(
+  'json',
+  type({
+    userIds: type('string[]').narrow((ids) => ids.length > 0 && ids.length <= 100)
+  })
+)
+
+const whitelistModeBodyValidator = arktypeValidator(
+  'json',
+  type({
+    enabled: 'boolean'
+  })
+)
+
+const appUserParamValidator = arktypeValidator(
+  'param',
+  type({
+    id: 'string',
+    userId: 'string'
+  })
+)
+
+async function hydrateUserSummaries(db: DbManager, userIds: string[]): Promise<IUserSummary[]> {
+  if (!userIds.length) return []
+  const docs = await db.users
+    .find(
+      { _id: { $in: userIds } },
+      {
+        projection: {
+          _id: 1,
+          disabled: 1,
+          'claims.username.value': 1,
+          'claims.realname.value': 1,
+          'claims.email.value': 1
+        }
+      }
+    )
+    .toArray()
+  const map = new Map(docs.map((doc) => [doc._id, formatUserSummary(doc)]))
+  return userIds.map((id) => map.get(id) ?? { _id: id })
+}
+
+async function assertUsersExist(db: DbManager, userIds: string[]) {
+  const count = await db.users.countDocuments({ _id: { $in: userIds } })
+  if (count !== userIds.length) {
+    throw new BusinessError('NOT_FOUND', { msg: 'One or more users not found' })
+  }
+}
 
 function buildAppFilter(search?: string, disabled?: boolean): Filter<IAppDoc> {
   const filter: Filter<IAppDoc> = {}
   if (search) {
-    const regex = { $regex: search, $options: 'i' }
+    const regex = { $regex: escapeRegExp(search), $options: 'i' }
     filter.$or = [{ _id: regex }, { name: regex }]
   }
   if (disabled !== undefined) {
@@ -64,11 +121,16 @@ export const consoleAppApi = new Hono()
       if (appId && appId !== id) {
         throw new BusinessError('BAD_REQUEST', { msg: 'appId in body must match id in path' })
       }
-      await app.db.apps.updateOne(
-        { _id: appId, version: { $lte: manifest.version } },
+      const result = await app.db.apps.updateOne(
+        { _id: id, version: { $lte: manifest.version } },
         { $set: manifest },
         { ignoreUndefined: true }
       )
+      if (!result.matchedCount) {
+        throw new BusinessError('BAD_REQUEST', {
+          msg: 'App not found or version is older than current'
+        })
+      }
       return ctx.json({})
     }
   )
@@ -76,19 +138,22 @@ export const consoleAppApi = new Hono()
     const { app } = ctx.var
     const { id } = ctx.req.valid('param')
     const secret = randomBytes(32).toString('hex')
-    await app.db.apps.updateOne({ _id: id }, { $set: { secret } })
+    const result = await app.db.apps.updateOne({ _id: id }, { $set: { secret } })
+    if (!result.matchedCount) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
     return ctx.json({ secret })
   })
   .put('/:id/enable', idParamValidator, async (ctx) => {
     const { app } = ctx.var
     const { id } = ctx.req.valid('param')
-    await app.db.apps.updateOne({ _id: id }, { $unset: { disabled: '' } })
+    const result = await app.db.apps.updateOne({ _id: id }, { $unset: { disabled: '' } })
+    if (!result.matchedCount) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
     return ctx.json({})
   })
   .put('/:id/disable', idParamValidator, async (ctx) => {
     const { app } = ctx.var
     const { id } = ctx.req.valid('param')
-    await app.db.apps.updateOne({ _id: id }, { $set: { disabled: true } })
+    const result = await app.db.apps.updateOne({ _id: id }, { $set: { disabled: true } })
+    if (!result.matchedCount) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
     await app.db.tokens.updateMany({ appId: id }, { $set: { terminated: true } })
     return ctx.json({})
   })
@@ -98,5 +163,100 @@ export const consoleAppApi = new Hono()
     await app.db.apps.deleteOne({ _id: id })
     await app.db.installations.deleteMany({ appId: id })
     await app.db.tokens.updateMany({ appId: id }, { $set: { terminated: true } })
+    return ctx.json({})
+  })
+  // Per-app user whitelist / blacklist management
+  .get('/:id/access', idParamValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id } = ctx.req.valid('param')
+    const doc = await app.db.apps.findOne(
+      { _id: id },
+      { projection: { userWhitelist: 1, userBlacklist: 1 } }
+    )
+    if (!doc) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    const [userWhitelist, userBlacklist] = await Promise.all([
+      hydrateUserSummaries(app.db, doc.userWhitelist ?? []),
+      hydrateUserSummaries(app.db, doc.userBlacklist ?? [])
+    ])
+    return ctx.json({
+      whitelistEnabled: doc.userWhitelist !== undefined,
+      userWhitelist,
+      userBlacklist
+    })
+  })
+  .put(
+    '/:id/access/whitelist/mode',
+    idParamValidator,
+    whitelistModeBodyValidator,
+    async (ctx) => {
+      const { app } = ctx.var
+      const { id } = ctx.req.valid('param')
+      const { enabled } = ctx.req.valid('json')
+      if (enabled) {
+        await app.db.apps.updateOne(
+          { _id: id, userWhitelist: { $exists: false } },
+          { $set: { userWhitelist: [] } }
+        )
+        const latest = await app.db.apps.findOne({ _id: id }, { projection: { userWhitelist: 1 } })
+        if (!latest) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+        await terminateAppTokensExceptUsers(app.db.tokens, id, latest.userWhitelist ?? [])
+      } else {
+        const result = await app.db.apps.updateOne({ _id: id }, { $unset: { userWhitelist: '' } })
+        if (!result.matchedCount) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+      }
+      return ctx.json({})
+    }
+  )
+  .post('/:id/access/whitelist', idParamValidator, userIdsBodyValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id } = ctx.req.valid('param')
+    const uniqueIds = [...new Set(ctx.req.valid('json').userIds)]
+    await assertUsersExist(app.db, uniqueIds)
+    const existing = await app.db.apps.findOne({ _id: id }, { projection: { userWhitelist: 1 } })
+    if (!existing) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    const wasEnabled = existing.userWhitelist !== undefined
+    const updated = await app.db.apps.findOneAndUpdate(
+      { _id: id },
+      { $addToSet: { userWhitelist: { $each: uniqueIds } } },
+      { returnDocument: 'after', projection: { userWhitelist: 1 } }
+    )
+    if (!updated) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    if (!wasEnabled) {
+      await terminateAppTokensExceptUsers(app.db.tokens, id, updated.userWhitelist ?? uniqueIds)
+    }
+    const userWhitelist = await hydrateUserSummaries(app.db, updated.userWhitelist ?? [])
+    return ctx.json({ userWhitelist })
+  })
+  .delete('/:id/access/whitelist/:userId', appUserParamValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id, userId } = ctx.req.valid('param')
+    const existing = await app.db.apps.findOne({ _id: id }, { projection: { userWhitelist: 1 } })
+    if (!existing) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    if (existing.userWhitelist !== undefined) {
+      await app.db.apps.updateOne({ _id: id }, { $pull: { userWhitelist: userId } })
+      await terminateAppTokensForUsers(app.db.tokens, id, [userId])
+    }
+    return ctx.json({})
+  })
+  .post('/:id/access/blacklist', idParamValidator, userIdsBodyValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id } = ctx.req.valid('param')
+    const uniqueIds = [...new Set(ctx.req.valid('json').userIds)]
+    await assertUsersExist(app.db, uniqueIds)
+    const updated = await app.db.apps.findOneAndUpdate(
+      { _id: id },
+      { $addToSet: { userBlacklist: { $each: uniqueIds } } },
+      { returnDocument: 'after', projection: { userBlacklist: 1 } }
+    )
+    if (!updated) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    await terminateAppTokensForUsers(app.db.tokens, id, uniqueIds)
+    const userBlacklist = await hydrateUserSummaries(app.db, updated.userBlacklist ?? [])
+    return ctx.json({ userBlacklist })
+  })
+  .delete('/:id/access/blacklist/:userId', appUserParamValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id, userId } = ctx.req.valid('param')
+    const result = await app.db.apps.updateOne({ _id: id }, { $pull: { userBlacklist: userId } })
+    if (!result.matchedCount) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
     return ctx.json({})
   })
