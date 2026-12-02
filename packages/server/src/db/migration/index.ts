@@ -5,7 +5,7 @@ import { promisify } from 'node:util'
 import { logger, wait } from '../../util/index.js'
 import type { DbManager } from '../index.js'
 
-export const databaseVersion = 4
+export const databaseVersion = 5
 
 export interface IMigrationImpl {
   (this: MigrationManager): Promise<void>
@@ -93,6 +93,11 @@ export class MigrationManager extends Hookable<{
       await this.db.apps.updateMany({}, { $unset: { 'openid.minSecurityLevel': '' } })
 
       await this.db.setSystemConfig('version', 4)
+    })
+
+    this.migrations.set(4, async function () {
+      await this.db.tokens.createIndex({ appId: 1, userId: 1 })
+      await this.db.setSystemConfig('version', 5)
     })
   }
 

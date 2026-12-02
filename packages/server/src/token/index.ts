@@ -6,7 +6,13 @@ import ms from 'ms'
 import { nanoid } from 'nanoid'
 import { createPrivateKey, createPublicKey, KeyObject } from 'node:crypto'
 import type { App, IAppDoc, ITokenDoc } from '../index.js'
-import { BusinessError, logger, Permission, safeCompare } from '../util/index.js'
+import {
+  BusinessError,
+  isUserAllowedForApp,
+  logger,
+  Permission,
+  safeCompare
+} from '../util/index.js'
 
 export interface ICreateTokenOptions {
   generateCode?: boolean
@@ -299,7 +305,33 @@ export class TokenManager extends Hookable<{}> {
     if (!tokenDoc) {
       throw new BusinessError('TOKEN_INVALID_REFRESH', {})
     }
-    if (tokenDoc.confidential && client.id) {
+    if (client.id !== this.app.appId) {
+      let clientApp = client.app
+      clientApp ??= await this.app.db.apps.findOne(
+        { _id: client.id },
+        { projection: { secret: 1, disabled: 1, userWhitelist: 1, userBlacklist: 1 } }
+      )
+      if (!clientApp) {
+        throw new BusinessError('TOKEN_INVALID_CLIENT', {})
+      }
+      if (tokenDoc.confidential) {
+        if (!client.secret || !safeCompare(clientApp.secret, client.secret)) {
+          throw new BusinessError('TOKEN_INVALID_CLIENT', {})
+        }
+      }
+      if (clientApp.disabled) {
+        await this.app.db.tokens.updateOne({ _id: tokenDoc._id }, { $set: { terminated: true } })
+        throw new BusinessError('TOKEN_TERMINATED', {})
+      }
+      const user = await this.app.db.users.findOne(
+        { _id: tokenDoc.userId, disabled: { $ne: true } },
+        { projection: { appWhitelist: 1, appBlacklist: 1 } }
+      )
+      if (!user || !isUserAllowedForApp(clientApp, user)) {
+        await this.app.db.tokens.updateOne({ _id: tokenDoc._id }, { $set: { terminated: true } })
+        throw new BusinessError('TOKEN_TERMINATED', {})
+      }
+    } else if (tokenDoc.confidential && client.id) {
       let clientApp = client.app
       clientApp ??= await this.app.db.apps.findOne(
         { _id: client.id },

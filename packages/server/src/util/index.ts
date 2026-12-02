@@ -59,6 +59,7 @@ export const safeCompare = (a: string, b: string) => {
   return timingSafeEqual(bufA, bufB)
 }
 
+export * from './access.js'
 export * from './constants.js'
 export * from './errors.js'
 export * from './logger.js'

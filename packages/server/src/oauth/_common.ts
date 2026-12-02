@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto'
 import RE2 from 're2'
 import type { App, ClaimName, IAppDcrMatcher, IAppDoc, IUserClaims } from '../index.js'
 import { tRemoteRequest, type RemoteRequest } from '../session/index.js'
-import { Permission, rAppId, safeCompare } from '../util/index.js'
+import { isUserAllowedForApp, Permission, rAppId, safeCompare } from '../util/index.js'
 import { OAuthError } from './_errors.js'
 
 export interface IOAuthWellKnownMetadata {
@@ -145,6 +145,15 @@ export class OAuthManager {
           throw new OAuthError('invalid_grant', { description: 'Session not found' })
         }
 
+        const user = await db.users.findOne(
+          { _id: tokenDoc.userId, disabled: { $ne: true } },
+          { projection: { appWhitelist: 1, appBlacklist: 1 } }
+        )
+        if (!user || !isUserAllowedForApp(client.app, user)) {
+          await tokens.updateOne({ _id: tokenDoc._id }, { $set: { terminated: true } })
+          throw new OAuthError('access_denied', { description: 'User not authorized to this app' })
+        }
+
         const { token, refreshToken } = await app.token.signToken(tokenDoc)
         ctx.set('token', JSON.parse(atob(token.split('.')[1])))
 
@@ -240,6 +249,15 @@ export class OAuthManager {
         })
         if (!session) {
           throw new OAuthError('invalid_grant', { description: 'Session not found' })
+        }
+
+        const user = await db.users.findOne(
+          { _id: tokenDoc.userId, disabled: { $ne: true } },
+          { projection: { appWhitelist: 1, appBlacklist: 1 } }
+        )
+        if (!user || !isUserAllowedForApp(client.app, user)) {
+          await tokens.updateOne({ _id: tokenDoc._id }, { $set: { terminated: true } })
+          throw new OAuthError('access_denied', { description: 'User not authorized to this app' })
         }
 
         const { token, refreshToken } = await app.token.signToken(tokenDoc)
@@ -394,9 +412,12 @@ export class OAuthManager {
       disabled: { $ne: true }
     })
     const clientApp = await this.app.db.apps.findOne({ _id: appId, disabled: { $ne: true } })
-    const user = await this.app.db.users.findOne({ _id: userId })
+    const user = await this.app.db.users.findOne({ _id: userId, disabled: { $ne: true } })
     if (!installation || !clientApp || !user) {
       throw new OAuthError('invalid_client', { description: 'Installation not found' })
+    }
+    if (!isUserAllowedForApp(clientApp, user)) {
+      throw new OAuthError('access_denied', { description: 'User not authorized to this app' })
     }
     const claims = await this.app.claim.filterClaimsForApp(
       ctx,
@@ -512,7 +533,7 @@ export class OAuthManager {
     }
     const { grant_type, client_id, client_secret } = request
     const { clientId, clientSecret } = this.loadClientPassword(ctx, client_id, client_secret)
-    const clientApp = await this.app.db.apps.findOne({ _id: clientId })
+    const clientApp = await this.app.db.apps.findOne({ _id: clientId, disabled: { $ne: true } })
     if (!clientApp) {
       throw new OAuthError('invalid_client')
     }
@@ -540,7 +561,7 @@ export class OAuthManager {
     }
     const { client_id, client_secret, scope, ...rest } = request
     const { clientId } = this.loadClientPassword(ctx, client_id, client_secret)
-    const clientApp = await this.app.db.apps.findOne({ _id: clientId })
+    const clientApp = await this.app.db.apps.findOne({ _id: clientId, disabled: { $ne: true } })
     if (!clientApp) {
       throw new OAuthError('invalid_client')
     }
