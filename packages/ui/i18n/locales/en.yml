@@ -109,6 +109,7 @@ msg:
   authorize-warn: By clicking Authorize, you will grant the application the permissions you set. Continue?
   bad-arguments: Invalid Arguments
   app-not-installed: Application Not Configured
+  app-access-denied: You are not authorized to access this application.
   insufficient-permission: Missing required permissions, please update your grants
   redirecting: Redirecting...
   use-local-authenticator: Use Local Credentials
@@ -248,6 +249,39 @@ console:
   enabled-only: Enabled Only
   disabled-only: Disabled Only
   confirm-delete: Confirm deleting this application? All installations will be removed.
+  access-control: Access Control
+  access-open: Open
+  app-access-title: 'Access Control: {app}'
+  whitelist: Whitelist
+  blacklist: Blacklist
+  off: Off
+  search-users: Search Users
+  search-users-placeholder: Search by username, real name, email, or user ID
+  search-apps: Search Applications
+  search-apps-placeholder: Search by app ID or name
+  enable-whitelist: Enable User Whitelist (Strict Mode)
+  whitelist-strict-hint: Whitelist is active in strict mode. Only listed users can log in (no bypass for admins). Removing a user immediately terminates their tokens for this app.
+  whitelist-disabled-hint: Whitelist is disabled. Any non-blacklisted user may log in (subject to per-user app restrictions).
+  no-whitelisted-users: No users in whitelist
+  blacklist-hint: Blacklisted users are always denied access (overrides whitelist) and their active tokens for this app are immediately terminated.
+  no-blacklisted-users: No users in blacklist
+  confirm-enable-whitelist: Enable user whitelist? Active tokens for all users not in the whitelist (including admins) will be immediately terminated.
+  confirm-disable-whitelist: Disable user whitelist? Any non-blacklisted user will be able to access this app.
+  confirm-remove-whitelist: Remove this user from the whitelist? Their active tokens for this app will be immediately terminated.
+  confirm-add-blacklist: Add selected user(s) to the blacklist? Their active tokens for this app will be immediately terminated.
+  confirm-remove-blacklist: Remove this user from the blacklist?
+  user-app-access: App Access
+  user-app-access-hint: Per-user app restrictions are combined with per-app access rules using the stricter permission (both sides must allow access).
+  app-whitelist: Allowed Apps (Whitelist)
+  app-blacklist: Blocked Apps (Blacklist)
+  enable-user-app-whitelist: Restrict this user to whitelisted apps only
+  no-whitelisted-apps: No apps in whitelist
+  no-blacklisted-apps: No apps in blacklist
+  confirm-enable-user-app-whitelist: Enable per-user app whitelist? Active tokens for all non-whitelisted client apps will be immediately terminated.
+  confirm-disable-user-app-whitelist: Disable per-user app whitelist?
+  confirm-remove-user-app-whitelist: Remove this app from the user's whitelist? Active tokens for this app will be immediately terminated.
+  confirm-add-user-app-blacklist: Block selected app(s) for this user? Active tokens for those apps will be immediately terminated.
+  confirm-remove-user-app-blacklist: Remove this app from the user's blacklist?
 
 errors:
   api:
@@ -255,6 +289,7 @@ errors:
     INSUFFICIENT_SECURITY_LEVEL: Higher Security Level Required
     INSUFFICIENT_PERMISSION: Insufficient Permissions
     REQUIRE_ADMIN: Admin Privileges Required
+    APP_ACCESS_DENIED: You are not authorized to access this application
     INVALID_OPERATION: Invalid Operation
     INVALID_TYPE: Invalid Input Format
     NOT_FOUND: Not Found

@@ -28,6 +28,25 @@
       <template #[`item._id`]="{ item }">
         <code>{{ item._id }}</code>
       </template>
+      <template #[`item._access`]="{ item }">
+        <div class="d-flex flex-wrap ga-1 py-1">
+          <VChip
+            size="small"
+            :color="item.userWhitelist !== undefined ? 'primary' : 'default'"
+            :text="
+              item.userWhitelist !== undefined
+                ? `${t('console.whitelist')} (${item.userWhitelist.length})`
+                : t('console.access-open')
+            "
+          />
+          <VChip
+            v-if="item.userBlacklist?.length"
+            size="small"
+            color="error"
+            :text="`${t('console.blacklist')} (${item.userBlacklist.length})`"
+          />
+        </div>
+      </template>
       <template #[`item.disabled`]="{ item }">
         <VChip
           size="small"
@@ -37,6 +56,14 @@
       </template>
       <template #[`item.actions`]="{ item }">
         <div class="d-flex ga-1 py-1">
+          <VBtn
+            icon="mdi-shield-account-outline"
+            variant="text"
+            size="small"
+            color="primary"
+            :title="t('console.access-control')"
+            @click="onAccess(item)"
+          />
           <VBtn icon="mdi-pencil" variant="text" size="small" @click="onEdit(item)" />
           <VBtn
             v-if="item.disabled"
@@ -75,6 +102,12 @@
       </template>
     </VDataTableServer>
     <ConsoleAppEditDialog v-model="editDialogOpen" :manifest="editManifest" @updated="execute()" />
+    <ConsoleAppAccessDialog
+      v-model="accessDialogOpen"
+      :app-id="accessAppId"
+      :app-name="accessAppName"
+      @updated="execute()"
+    />
   </VCard>
 </template>
 
@@ -90,9 +123,10 @@ const headers = [
   { title: 'ID', key: '_id', sortable: false },
   { title: t('name'), key: 'name', sortable: false },
   { title: t('description'), key: 'description', sortable: false },
+  { title: t('console.access-control'), key: '_access', sortable: false },
   { title: t('security-level'), key: 'securityLevel', sortable: false, width: '100px' },
   { title: t('msg.is-disabled'), key: 'disabled', sortable: false, width: '100px' },
-  { title: t('actions'), key: 'actions', align: 'end' as const, sortable: false, width: '180px' }
+  { title: t('actions'), key: 'actions', align: 'end' as const, sortable: false, width: '220px' }
 ]
 
 const { page, perPage, search, data, cachedCount, status, execute } = usePagination(
@@ -113,13 +147,29 @@ const { page, perPage, search, data, cachedCount, status, execute } = usePaginat
 
 const editManifest = ref<IAppManifest>({} as IAppManifest)
 const editDialogOpen = ref(false)
+const accessDialogOpen = ref(false)
+const accessAppId = ref('')
+const accessAppName = ref('')
 
-function onEdit({ _id, ...doc }: IAppDoc) {
+function onEdit(item: Omit<IAppDoc, 'secret'>) {
+  const {
+    _id,
+    disabled: _disabled,
+    userWhitelist: _userWhitelist,
+    userBlacklist: _userBlacklist,
+    ...doc
+  } = item
   editManifest.value = { appId: _id, ...doc }
   editDialogOpen.value = true
 }
 
-async function onToggle(item: IAppDoc, enable: boolean) {
+function onAccess(item: Omit<IAppDoc, 'secret'>) {
+  accessAppId.value = item._id
+  accessAppName.value = item.name
+  accessDialogOpen.value = true
+}
+
+async function onToggle(item: Omit<IAppDoc, 'secret'>, enable: boolean) {
   const msg = enable ? t('console.confirm-enable-app') : t('console.confirm-disable-app')
   if (!confirm(msg)) return
   try {
@@ -137,7 +187,7 @@ async function onToggle(item: IAppDoc, enable: boolean) {
   }
 }
 
-async function onResetSecret(item: IAppDoc) {
+async function onResetSecret(item: Omit<IAppDoc, 'secret'>) {
   if (!confirm(t('console.confirm-reset-secret'))) return
   try {
     const resp = await api.console.app[':id'].secret.$put({ param: { id: item._id } })
@@ -150,7 +200,7 @@ async function onResetSecret(item: IAppDoc) {
   }
 }
 
-async function onDelete(item: IAppDoc) {
+async function onDelete(item: Omit<IAppDoc, 'secret'>) {
   if (!confirm(t('confirm-delete'))) return
   try {
     const resp = await api.console.app[':id'].$delete({ param: { id: item._id } })

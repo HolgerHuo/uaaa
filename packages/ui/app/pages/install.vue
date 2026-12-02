@@ -100,6 +100,9 @@ async function install() {
       case 'MISSING_REQUIRED_PERMISSIONS':
         toast.error(t('msg.missing-required-permissions', [err.data.perms.join(', ')]))
         break
+      case 'APP_ACCESS_DENIED':
+        toast.error(t('msg.app-access-denied'))
+        break
       default:
         toast.error(t('msg.task-failed-with', [err.code]))
     }

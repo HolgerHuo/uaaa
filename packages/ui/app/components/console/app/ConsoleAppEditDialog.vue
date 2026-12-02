@@ -38,10 +38,11 @@ watch(
 )
 
 const { run } = useTask(async () => {
-  await api.console.app[':id'].$patch({
+  const resp = await api.console.app[':id'].$patch({
     param: { id: value.value.appId },
     json: value.value
   })
+  await api.checkResponse(resp)
   model.value = false
   emit('updated')
 })
