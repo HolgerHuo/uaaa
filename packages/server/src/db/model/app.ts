@@ -102,4 +102,8 @@ export interface IAppDoc extends Omit<IAppManifest, 'appId'> {
   /** Managed properties */
   disabled?: boolean | undefined
   secret: string
+  /** If defined, only listed user IDs can access this app (empty array denies all) */
+  userWhitelist?: string[] | undefined
+  /** Listed user IDs are always denied access to this app (overrides whitelist) */
+  userBlacklist?: string[] | undefined
 }

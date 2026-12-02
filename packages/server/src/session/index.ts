@@ -14,7 +14,7 @@ import type {
   ITokenDoc,
   ITokenEnvironment
 } from '../index.js'
-import { BusinessError, Permission, safeCompare } from '../util/index.js'
+import { BusinessError, isUserAllowedForApp, Permission, safeCompare } from '../util/index.js'
 
 const remoteCodeGen = customAlphabet('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 8)
 
@@ -236,7 +236,11 @@ export class SessionManager extends Hookable<{
       throw new BusinessError('BAD_REQUEST', { msg: 'App does not support delegation' })
     }
     const { userId, requestedPermissions } = app.delegation
-    await this._checkUser(userId)
+    const user = await this.app.db.users.findOne({ _id: userId, disabled: { $ne: true } })
+    if (!user) throw new BusinessError('NOT_FOUND', { msg: 'User not found' })
+    if (!isUserAllowedForApp(app, user)) {
+      throw new BusinessError('APP_ACCESS_DENIED', {})
+    }
     const permissions = await this._checkPermissions(requestedPermissions)
     const now = Date.now()
     const session = await this.app.db.sessions.findOneAndUpdate(
@@ -435,11 +439,8 @@ export class SessionManager extends Hookable<{
     if (!user) {
       throw new BusinessError('BAD_REQUEST', { msg: 'User not found or disabled' })
     }
-    if (user.appWhitelist && !user.appWhitelist.includes(clientApp._id)) {
-      throw new BusinessError('BAD_REQUEST', { msg: 'User not authorized to this app' })
-    }
-    if (user.appBlacklist?.includes(clientApp._id)) {
-      throw new BusinessError('BAD_REQUEST', { msg: 'User not authorized to this app' })
+    if (!isUserAllowedForApp(clientApp, user)) {
+      throw new BusinessError('APP_ACCESS_DENIED', {})
     }
 
     if (clientApp.config?.autoInstall) {

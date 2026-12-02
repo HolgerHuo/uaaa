@@ -11,6 +11,7 @@ export interface IErrorMap {
   BAD_REQUEST: { msg: string }
   APP_NOT_INSTALLED: {}
   APP_DISABLED: {}
+  APP_ACCESS_DENIED: {}
   MISSING_REQUIRED_PERMISSIONS: { perms: string[] }
   MISSING_REQUIRED_CLAIMS: { claims: string[] }
   MISSING_VERIFIED_CLAIMS: { claims: string[] }
@@ -54,6 +55,7 @@ export const ErrorStatusMap: {
 
   APP_NOT_INSTALLED: 400,
   APP_DISABLED: 400,
+  APP_ACCESS_DENIED: 403,
 
   MISSING_REQUIRED_PERMISSIONS: 400,
   MISSING_REQUIRED_CLAIMS: 400,

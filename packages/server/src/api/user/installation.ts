@@ -3,6 +3,7 @@ import { type } from 'arktype'
 import { Hono } from 'hono'
 import type { IAppDoc, IInstallationDoc } from '../../db/index.js'
 import { BusinessError } from '../../util/errors.js'
+import { isUserAllowedForApp } from '../../util/access.js'
 import { idParamValidator } from '../_common.js'
 import { verifyPermission } from '../_middleware.js'
 
@@ -54,10 +55,13 @@ export const userInstallationApi = new Hono()
         baseSecurityLevel: { $lte: token.level },
         disabled: { $ne: true }
       })
-      const user = await app.db.users.findOne({ _id: token.sub })
+      const user = await app.db.users.findOne({ _id: token.sub, disabled: { $ne: true } })
       if (!clientApp || !user) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
       if (clientApp.disabled) {
         throw new BusinessError('BAD_REQUEST', { msg: `App ${appId} is disabled` })
+      }
+      if (!isUserAllowedForApp(clientApp, user)) {
+        throw new BusinessError('APP_ACCESS_DENIED', {})
       }
 
       const allowedPermissions = new Set([...clientApp.requestedPermissions.map((p) => p.perm)])
@@ -128,8 +132,12 @@ export const userInstallationApi = new Hono()
         disabled: { $ne: true },
         baseSecurityLevel: { $lte: token.level }
       })
-      if (!clientApp) {
+      const user = await app.db.users.findOne({ _id: token.sub, disabled: { $ne: true } })
+      if (!clientApp || !user) {
         throw new BusinessError('INVALID_OPERATION', {})
+      }
+      if (!isUserAllowedForApp(clientApp, user)) {
+        throw new BusinessError('APP_ACCESS_DENIED', {})
       }
       await app.db.installations.updateOne(
         { appId: id, userId: token.sub },

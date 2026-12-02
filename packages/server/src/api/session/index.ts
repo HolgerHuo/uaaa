@@ -3,7 +3,7 @@ import { SECURITY_LEVEL, tSecurityLevel } from '@uaaa/core'
 import { type } from 'arktype'
 import { Hono } from 'hono'
 import { tDeriveOptions, tRemoteResponse } from '../../session/index.js'
-import { BusinessError } from '../../util/index.js'
+import { BusinessError, isUserAllowedForApp } from '../../util/index.js'
 import { verifyAuthorizationJwt, verifyPermission } from '../_middleware.js'
 
 export const sessionApi = new Hono()
@@ -33,10 +33,13 @@ export const sessionApi = new Hono()
       disabled: { $ne: true }
     })
     const clientApp = await app.db.apps.findOne({ _id: client_id, disabled: { $ne: true } })
-    const user = await app.db.users.findOne({ _id: token.sub })
+    const user = await app.db.users.findOne({ _id: token.sub, disabled: { $ne: true } })
     if (!installation) throw new BusinessError('NOT_FOUND', { msg: 'Installation not found' })
     if (!clientApp) throw new BusinessError('NOT_FOUND', { msg: 'Client app not found' })
     if (!user) throw new BusinessError('NOT_FOUND', { msg: 'User not found' })
+    if (!isUserAllowedForApp(clientApp, user)) {
+      throw new BusinessError('APP_ACCESS_DENIED', {})
+    }
 
     const claims = await app.claim.filterClaimsForApp(
       ctx,
