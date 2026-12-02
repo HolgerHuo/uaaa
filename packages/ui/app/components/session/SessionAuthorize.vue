@@ -2,6 +2,14 @@
   <VSkeletonLoader v-if="appPending || checkPending" type="card" />
   <VAlert v-else-if="appError || checkError" type="error" :text="t('msg.bad-arguments')" />
   <VAlert v-else-if="!app" type="error" :text="t('msg.app-not-found')" />
+  <template v-else-if="accessDenied">
+    <VCardText>
+      <VAlert type="error" :text="t('msg.app-access-denied')" />
+    </VCardText>
+    <VCardActions class="d-flex justify-end">
+      <VBtn variant="tonal" color="error" :text="t('actions.cancel')" @click="cancel" />
+    </VCardActions>
+  </template>
   <template v-else>
     <VCardText>
       <VAlert v-if="params.userCode" type="warning" class="whitespace-pre-line">
@@ -78,6 +86,7 @@ const route = useRoute()
 const router = useRouter()
 const { config, silentFail } = useTransparentUX()
 const grantedPermissions = ref<string[]>([])
+const accessDenied = ref(false)
 
 const { data: app, pending: appPending, error: appError } = useApp(() => props.params.appId)
 const { pending: checkPending, error: checkError } = await useAsyncData(
@@ -112,6 +121,10 @@ const { run: authorize, running } = useTask(async () => {
               redirect: route.fullPath
             }
           })
+          return symNoToast
+        case 'APP_ACCESS_DENIED':
+          accessDenied.value = true
+          toast.error(t('msg.app-access-denied'))
           return symNoToast
         case 'INSUFFICIENT_PERMISSION':
           toast.error(t('msg.insufficient-permission'))
@@ -192,6 +205,12 @@ const tryAuthorize = async () => {
               redirect: route.fullPath
             }
           })
+          return
+        case 'APP_ACCESS_DENIED':
+          accessDenied.value = true
+          if (config.value.nonInteractive) {
+            silentFail()
+          }
           return
         case 'INSUFFICIENT_SECURITY_LEVEL':
           router.replace({

@@ -109,6 +109,7 @@ msg:
   authorize-warn: 点击进入应用，以当前用户身份继续使用{app}
   bad-arguments: 参数错误
   app-not-installed: 应用未配置
+  app-access-denied: 您没有权限访问此应用
   insufficient-permission: 缺少所需权限，请更新授权
   redirecting: 正在重定向...
   use-local-authenticator: 使用本地凭据
@@ -242,6 +243,39 @@ console:
   enabled-only: 仅启用
   disabled-only: 仅禁用
   confirm-delete: 确认删除应用？所有用户安装将被删除。
+  access-control: 访问控制
+  access-open: 开放
+  app-access-title: '访问控制：{app}'
+  whitelist: 白名单
+  blacklist: 黑名单
+  off: 已关闭
+  search-users: 搜索用户
+  search-users-placeholder: 按用户名、真实姓名、邮箱或用户ID搜索
+  search-apps: 搜索应用
+  search-apps-placeholder: 按应用ID或名称搜索
+  enable-whitelist: 启用用户白名单（严格模式）
+  whitelist-strict-hint: 白名单已以严格模式启用。仅列表中的用户可登录（管理员不例外）。移除用户将立即终止其在该应用的所有令牌。
+  whitelist-disabled-hint: 白名单未启用。任何未被列入黑名单的用户均可登录（仍受用户级应用访问限制约束）。
+  no-whitelisted-users: 白名单中暂无用户
+  blacklist-hint: 黑名单中的用户始终被拒绝访问（优先于白名单），且其在该应用的活跃令牌将被立即终止。
+  no-blacklisted-users: 黑名单中暂无用户
+  confirm-enable-whitelist: 确认启用用户白名单？所有不在白名单中的用户（包括管理员）在该应用的活跃令牌将被立即终止。
+  confirm-disable-whitelist: 确认关闭用户白名单？未被拉黑的用户将可访问该应用。
+  confirm-remove-whitelist: 确认将该用户移出白名单？其在该应用的活跃令牌将被立即终止。
+  confirm-add-blacklist: 确认将所选用户加入黑名单？其在该应用的活跃令牌将被立即终止。
+  confirm-remove-blacklist: 确认将该用户移出黑名单？
+  user-app-access: 应用访问控制
+  user-app-access-hint: 用户级应用限制与应用级访问规则同时生效，取更严格的权限（双方均允许时才可访问）。
+  app-whitelist: 允许的应用（白名单）
+  app-blacklist: 禁止的应用（黑名单）
+  enable-user-app-whitelist: 限制该用户仅可访问白名单中的应用
+  no-whitelisted-apps: 白名单中暂无应用
+  no-blacklisted-apps: 黑名单中暂无应用
+  confirm-enable-user-app-whitelist: 确认启用用户应用白名单？该用户在所有非白名单客户端应用的活跃令牌将被立即终止。
+  confirm-disable-user-app-whitelist: 确认关闭用户应用白名单？
+  confirm-remove-user-app-whitelist: 确认将该应用移出用户白名单？该用户在该应用的活跃令牌将被立即终止。
+  confirm-add-user-app-blacklist: 确认将该应用加入用户黑名单？该用户在该应用的活跃令牌将被立即终止。
+  confirm-remove-user-app-blacklist: 确认将该应用移出用户黑名单？
 
 errors:
   api:
@@ -249,6 +283,7 @@ errors:
     INSUFFICIENT_SECURITY_LEVEL: 需要更高的安全级别
     INSUFFICIENT_PERMISSION: 权限不足
     REQUIRE_ADMIN: 需要管理员权限
+    APP_ACCESS_DENIED: 您没有权限访问此应用
     INVALID_OPERATION: 无效操作
     INVALID_TYPE: 错误的输入格式
     NOT_FOUND: 未找到
