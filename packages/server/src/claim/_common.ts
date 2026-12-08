@@ -83,6 +83,17 @@ export class ClaimManager extends Hookable<{
     return Object.values(this.registry)
   }
 
+  getSearchableClaimNames(): string[] {
+    return this.getClaimDescriptors()
+      .filter(
+        (descriptor) =>
+          !descriptor.hidden &&
+          descriptor.securityLevel < SECURITY_LEVEL.HIGH &&
+          descriptor.name !== 'avatar_hash'
+      )
+      .map((descriptor) => descriptor.name)
+  }
+
   async filterClaimDescriptors(ctx: Context) {
     return this.getClaimDescriptors().filter(
       (descriptor) => !descriptor.hidden && descriptor.securityLevel <= ctx.var.token.level

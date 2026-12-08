@@ -16,17 +16,17 @@
             size="x-small"
             class="ml-2"
             :color="whitelistEnabled ? 'primary' : 'default'"
-            :text="whitelistEnabled ? String(userWhitelist.length) : t('console.off')"
+            :text="whitelistEnabled ? String(whitelistCount) : t('console.off')"
           />
         </VTab>
         <VTab value="blacklist">
           {{ t('console.blacklist') }}
           <VChip
-            v-if="userBlacklist.length"
+            v-if="blacklistCount"
             size="x-small"
             class="ml-2"
             color="error"
-            :text="String(userBlacklist.length)"
+            :text="String(blacklistCount)"
           />
         </VTab>
       </VTabs>
@@ -34,7 +34,7 @@
       <VDivider />
 
       <VCardText style="min-height: 420px">
-        <div v-if="loading" class="d-flex justify-center align-center" style="height: 300px">
+        <div v-if="loadingMeta" class="d-flex justify-center align-center" style="height: 300px">
           <VProgressCircular indeterminate />
         </div>
 
@@ -59,7 +59,7 @@
               class="mb-4"
               :text="
                 whitelistEnabled
-                  ? t('console.whitelist-strict-hint')
+                  ? t('console.whitelist-enabled-hint')
                   : t('console.whitelist-disabled-hint')
               "
             />
@@ -68,7 +68,7 @@
               <ConsoleUserPicker
                 v-model="selectedWhitelistUsers"
                 class="flex-1"
-                :exclude-ids="userWhitelist.map((u) => u._id)"
+                :exclude-ids="(whitelistData ?? []).map((u) => u._id)"
               />
               <VBtn
                 color="primary"
@@ -81,47 +81,52 @@
               />
             </div>
 
-            <div v-if="!userWhitelist.length" class="text-center text-medium-emphasis pa-6">
-              {{ t('console.no-whitelisted-users') }}
-            </div>
-            <VTable v-else density="compact">
-              <thead>
-                <tr>
-                  <th>{{ t('msg.user-id') }}</th>
-                  <th>{{ t('msg.username') }}</th>
-                  <th>{{ t('claims.realname') }}</th>
-                  <th>{{ t('claims.email') }}</th>
-                  <th class="text-end">{{ t('msg.actions') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="user of userWhitelist" :key="user._id">
-                  <td>
-                    <code class="text-caption">{{ user._id }}</code>
-                    <VChip
-                      v-if="user.disabled"
-                      size="x-small"
-                      color="error"
-                      class="ml-1"
-                      :text="t('actions.disable')"
-                    />
-                  </td>
-                  <td>{{ user.username || '—' }}</td>
-                  <td>{{ user.realname || '—' }}</td>
-                  <td>{{ user.email || '—' }}</td>
-                  <td class="text-end">
-                    <VBtn
-                      icon="mdi-delete"
-                      variant="text"
-                      size="small"
-                      color="error"
-                      :disabled="submitting"
-                      @click="onRemoveWhitelist(user._id)"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </VTable>
+            <VDataTableServer
+              v-model:page="whitelistPage"
+              v-model:items-per-page="whitelistPerPage"
+              :headers="headers"
+              :items="whitelistData ?? []"
+              :items-length="whitelistCachedCount"
+              :items-per-page-options="[10, 15, 30, 50, 100]"
+              :loading="whitelistStatus === 'pending'"
+              item-value="_id"
+              density="compact"
+            >
+              <template #no-data>
+                <div class="text-center text-medium-emphasis pa-6">
+                  {{ t('console.no-whitelisted-users') }}
+                </div>
+              </template>
+              <template #[`item._id`]="{ item }">
+                <code class="text-caption">{{ item._id }}</code>
+                <VChip
+                  v-if="item.disabled"
+                  size="x-small"
+                  color="error"
+                  class="ml-1"
+                  :text="t('actions.disable')"
+                />
+              </template>
+              <template #[`item.username`]="{ item }">
+                {{ item.username || '—' }}
+              </template>
+              <template #[`item.realname`]="{ item }">
+                {{ item.realname || '—' }}
+              </template>
+              <template #[`item.email`]="{ item }">
+                {{ item.email || '—' }}
+              </template>
+              <template #[`item._actions`]="{ item }">
+                <VBtn
+                  icon="mdi-delete"
+                  variant="text"
+                  size="small"
+                  color="error"
+                  :disabled="submitting"
+                  @click="onRemoveWhitelist(item._id)"
+                />
+              </template>
+            </VDataTableServer>
           </VTabsWindowItem>
 
           <!-- Blacklist Tab -->
@@ -138,7 +143,7 @@
               <ConsoleUserPicker
                 v-model="selectedBlacklistUsers"
                 class="flex-1"
-                :exclude-ids="userBlacklist.map((u) => u._id)"
+                :exclude-ids="(blacklistData ?? []).map((u) => u._id)"
               />
               <VBtn
                 color="error"
@@ -151,47 +156,52 @@
               />
             </div>
 
-            <div v-if="!userBlacklist.length" class="text-center text-medium-emphasis pa-6">
-              {{ t('console.no-blacklisted-users') }}
-            </div>
-            <VTable v-else density="compact">
-              <thead>
-                <tr>
-                  <th>{{ t('msg.user-id') }}</th>
-                  <th>{{ t('msg.username') }}</th>
-                  <th>{{ t('claims.realname') }}</th>
-                  <th>{{ t('claims.email') }}</th>
-                  <th class="text-end">{{ t('msg.actions') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="user of userBlacklist" :key="user._id">
-                  <td>
-                    <code class="text-caption">{{ user._id }}</code>
-                    <VChip
-                      v-if="user.disabled"
-                      size="x-small"
-                      color="error"
-                      class="ml-1"
-                      :text="t('actions.disable')"
-                    />
-                  </td>
-                  <td>{{ user.username || '—' }}</td>
-                  <td>{{ user.realname || '—' }}</td>
-                  <td>{{ user.email || '—' }}</td>
-                  <td class="text-end">
-                    <VBtn
-                      icon="mdi-delete"
-                      variant="text"
-                      size="small"
-                      color="error"
-                      :disabled="submitting"
-                      @click="onRemoveBlacklist(user._id)"
-                    />
-                  </td>
-                </tr>
-              </tbody>
-            </VTable>
+            <VDataTableServer
+              v-model:page="blacklistPage"
+              v-model:items-per-page="blacklistPerPage"
+              :headers="headers"
+              :items="blacklistData ?? []"
+              :items-length="blacklistCachedCount"
+              :items-per-page-options="[10, 15, 30, 50, 100]"
+              :loading="blacklistStatus === 'pending'"
+              item-value="_id"
+              density="compact"
+            >
+              <template #no-data>
+                <div class="text-center text-medium-emphasis pa-6">
+                  {{ t('console.no-blacklisted-users') }}
+                </div>
+              </template>
+              <template #[`item._id`]="{ item }">
+                <code class="text-caption">{{ item._id }}</code>
+                <VChip
+                  v-if="item.disabled"
+                  size="x-small"
+                  color="error"
+                  class="ml-1"
+                  :text="t('actions.disable')"
+                />
+              </template>
+              <template #[`item.username`]="{ item }">
+                {{ item.username || '—' }}
+              </template>
+              <template #[`item.realname`]="{ item }">
+                {{ item.realname || '—' }}
+              </template>
+              <template #[`item.email`]="{ item }">
+                {{ item.email || '—' }}
+              </template>
+              <template #[`item._actions`]="{ item }">
+                <VBtn
+                  icon="mdi-delete"
+                  variant="text"
+                  size="small"
+                  color="error"
+                  :disabled="submitting"
+                  @click="onRemoveBlacklist(item._id)"
+                />
+              </template>
+            </VDataTableServer>
           </VTabsWindowItem>
         </VTabsWindow>
       </VCardText>
@@ -216,32 +226,92 @@ const { t } = useI18n()
 const toast = useToast()
 const errToast = useErrorToast()
 
-const tab = ref('whitelist')
-const loading = ref(false)
+const headers = computed(() => [
+  { title: t('msg.user-id'), key: '_id', sortable: false },
+  { title: t('msg.username'), key: 'username', sortable: false },
+  { title: t('claims.realname'), key: 'realname', sortable: false },
+  { title: t('claims.email'), key: 'email', sortable: false },
+  { title: t('msg.actions'), key: '_actions', align: 'end' as const, sortable: false }
+])
+
+const tab = ref<'whitelist' | 'blacklist'>('whitelist')
+const loadingMeta = ref(false)
 const submitting = ref(false)
 
 const whitelistEnabled = ref(false)
-const userWhitelist = ref<IUserSummary[]>([])
-const userBlacklist = ref<IUserSummary[]>([])
+const whitelistCount = ref(0)
+const blacklistCount = ref(0)
 
 const selectedWhitelistUsers = ref<string[]>([])
 const selectedBlacklistUsers = ref<string[]>([])
 
-async function loadData() {
+let whitelistLoaded = false
+let blacklistLoaded = false
+let loadSeq = 0
+
+const {
+  page: whitelistPage,
+  perPage: whitelistPerPage,
+  data: whitelistData,
+  cachedCount: whitelistCachedCount,
+  status: whitelistStatus,
+  refresh: refreshWhitelist,
+  reset: resetWhitelist
+} = usePagination<IUserSummary>(
+  async (skip, limit, doCount) => {
+    if (!props.appId) return { items: [], count: 0 }
+    try {
+      const resp = await api.console.app[':id'].access.whitelist.$get({
+        param: { id: props.appId },
+        query: { skip: '' + skip, limit: '' + limit, count: doCount ? '1' : '0' }
+      })
+      await api.checkResponse(resp)
+      const { users, count } = await resp.json()
+      return { items: users, count }
+    } catch (e) {
+      errToast.notify(e)
+      throw e
+    }
+  },
+  { syncRoute: false, defaultPerPage: 10, immediate: false }
+)
+
+const {
+  page: blacklistPage,
+  perPage: blacklistPerPage,
+  data: blacklistData,
+  cachedCount: blacklistCachedCount,
+  status: blacklistStatus,
+  refresh: refreshBlacklist,
+  reset: resetBlacklist
+} = usePagination<IUserSummary>(
+  async (skip, limit, doCount) => {
+    if (!props.appId) return { items: [], count: 0 }
+    try {
+      const resp = await api.console.app[':id'].access.blacklist.$get({
+        param: { id: props.appId },
+        query: { skip: '' + skip, limit: '' + limit, count: doCount ? '1' : '0' }
+      })
+      await api.checkResponse(resp)
+      const { users, count } = await resp.json()
+      return { items: users, count }
+    } catch (e) {
+      errToast.notify(e)
+      throw e
+    }
+  },
+  { syncRoute: false, defaultPerPage: 10, immediate: false }
+)
+
+async function loadMeta(seq = loadSeq) {
   if (!props.appId) return
-  loading.value = true
-  try {
-    const resp = await api.console.app[':id'].access.$get({ param: { id: props.appId } })
-    await api.checkResponse(resp)
-    const data = await resp.json()
-    whitelistEnabled.value = data.whitelistEnabled
-    userWhitelist.value = data.userWhitelist
-    userBlacklist.value = data.userBlacklist
-  } catch (e) {
-    errToast.notify(e)
-  } finally {
-    loading.value = false
-  }
+  const resp = await api.console.app[':id'].access.$get({ param: { id: props.appId } })
+  await api.checkResponse(resp)
+  const data = await resp.json()
+  if (seq !== loadSeq) return
+  whitelistEnabled.value = data.whitelistEnabled
+  whitelistCount.value = data.whitelistCount
+  blacklistCount.value = data.blacklistCount
 }
 
 async function onToggleWhitelist(val: boolean | null) {
@@ -258,7 +328,7 @@ async function onToggleWhitelist(val: boolean | null) {
     })
     await api.checkResponse(resp)
     toast.success(t('msg.task-succeeded'))
-    await loadData()
+    await Promise.all([loadMeta(), refreshWhitelist()])
     emit('updated')
   } catch (e) {
     errToast.notify(e)
@@ -279,7 +349,7 @@ async function onAddWhitelist() {
     await api.checkResponse(resp)
     selectedWhitelistUsers.value = []
     toast.success(t('msg.task-succeeded'))
-    await loadData()
+    await Promise.all([loadMeta(), refreshWhitelist()])
     emit('updated')
   } catch (e) {
     errToast.notify(e)
@@ -297,7 +367,7 @@ async function onRemoveWhitelist(userId: string) {
     })
     await api.checkResponse(resp)
     toast.success(t('msg.task-succeeded'))
-    await loadData()
+    await Promise.all([loadMeta(), refreshWhitelist()])
     emit('updated')
   } catch (e) {
     errToast.notify(e)
@@ -318,7 +388,7 @@ async function onAddBlacklist() {
     await api.checkResponse(resp)
     selectedBlacklistUsers.value = []
     toast.success(t('msg.task-succeeded'))
-    await loadData()
+    await Promise.all([loadMeta(), refreshBlacklist()])
     emit('updated')
   } catch (e) {
     errToast.notify(e)
@@ -336,7 +406,7 @@ async function onRemoveBlacklist(userId: string) {
     })
     await api.checkResponse(resp)
     toast.success(t('msg.task-succeeded'))
-    await loadData()
+    await Promise.all([loadMeta(), refreshBlacklist()])
     emit('updated')
   } catch (e) {
     errToast.notify(e)
@@ -345,14 +415,37 @@ async function onRemoveBlacklist(userId: string) {
   }
 }
 
+watch(tab, async (newTab) => {
+  if (!model.value || !props.appId) return
+  if (newTab === 'whitelist' && !whitelistLoaded) {
+    whitelistLoaded = true
+    await refreshWhitelist()
+  } else if (newTab === 'blacklist' && !blacklistLoaded) {
+    blacklistLoaded = true
+    await refreshBlacklist()
+  }
+})
+
 watch(
-  () => [model.value, props.appId],
-  ([open]) => {
-    if (open && props.appId) {
+  () => [model.value, props.appId] as const,
+  async ([open, appId]) => {
+    const seq = ++loadSeq
+    if (open && appId) {
       tab.value = 'whitelist'
       selectedWhitelistUsers.value = []
       selectedBlacklistUsers.value = []
-      loadData()
+      whitelistLoaded = true
+      blacklistLoaded = false
+      resetWhitelist()
+      resetBlacklist()
+      loadingMeta.value = true
+      try {
+        await Promise.all([loadMeta(seq), refreshWhitelist()])
+      } catch (e) {
+        if (seq === loadSeq) errToast.notify(e)
+      } finally {
+        if (seq === loadSeq) loadingMeta.value = false
+      }
     }
   },
   { immediate: true }

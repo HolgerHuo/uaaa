@@ -250,12 +250,10 @@ console:
   blacklist: 黑名单
   off: 已关闭
   search-users: 搜索用户
-  search-users-placeholder: 按用户名、真实姓名、邮箱或用户ID搜索
   search-apps: 搜索应用
-  search-apps-placeholder: 按应用ID或名称搜索
-  enable-whitelist: 启用用户白名单（严格模式）
-  whitelist-strict-hint: 白名单已以严格模式启用。仅列表中的用户可登录（管理员不例外）。移除用户将立即终止其在该应用的所有令牌。
-  whitelist-disabled-hint: 白名单未启用。任何未被列入黑名单的用户均可登录（仍受用户级应用访问限制约束）。
+  enable-whitelist: 启用用户白名单
+  whitelist-enabled-hint: 白名单已启用。仅列表中的用户可登录（管理员不例外）。移除用户将立即终止其在该应用的所有令牌。
+  whitelist-disabled-hint: 白名单未启用。任何未被列入黑名单的用户均可登录。
   no-whitelisted-users: 白名单中暂无用户
   blacklist-hint: 黑名单中的用户始终被拒绝访问（优先于白名单），且其在该应用的活跃令牌将被立即终止。
   no-blacklisted-users: 黑名单中暂无用户

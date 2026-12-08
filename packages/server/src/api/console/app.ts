@@ -13,7 +13,7 @@ import {
   terminateAppTokensExceptUsers,
   terminateAppTokensForUsers
 } from '../../util/index.js'
-import { idParamValidator, searchQueryValidator } from '../_common.js'
+import { idParamValidator, pageQueryValidator, searchQueryValidator } from '../_common.js'
 import { verifyPermission } from '../_middleware.js'
 
 const userIdsBodyValidator = arktypeValidator(
@@ -56,6 +56,19 @@ async function hydrateUserSummaries(db: DbManager, userIds: string[]): Promise<I
     .toArray()
   const map = new Map(docs.map((doc) => [doc._id, formatUserSummary(doc)]))
   return userIds.map((id) => map.get(id) ?? { _id: id })
+}
+
+async function paginateUserSummaries(
+  db: DbManager,
+  userIds: string[],
+  skip: number,
+  limit: number,
+  count?: boolean
+) {
+  const start = Math.max(0, skip)
+  const pageIds = userIds.slice(start, start + limit)
+  const users = await hydrateUserSummaries(db, pageIds)
+  return { users, count: count ? userIds.length : 0 }
 }
 
 async function assertUsersExist(db: DbManager, userIds: string[]) {
@@ -174,15 +187,31 @@ export const consoleAppApi = new Hono()
       { projection: { userWhitelist: 1, userBlacklist: 1 } }
     )
     if (!doc) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
-    const [userWhitelist, userBlacklist] = await Promise.all([
-      hydrateUserSummaries(app.db, doc.userWhitelist ?? []),
-      hydrateUserSummaries(app.db, doc.userBlacklist ?? [])
-    ])
     return ctx.json({
       whitelistEnabled: doc.userWhitelist !== undefined,
-      userWhitelist,
-      userBlacklist
+      whitelistCount: doc.userWhitelist?.length ?? 0,
+      blacklistCount: doc.userBlacklist?.length ?? 0
     })
+  })
+  .get('/:id/access/whitelist', idParamValidator, pageQueryValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id } = ctx.req.valid('param')
+    const { skip, limit, count } = ctx.req.valid('query')
+    const doc = await app.db.apps.findOne({ _id: id }, { projection: { userWhitelist: 1 } })
+    if (!doc) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    return ctx.json(
+      await paginateUserSummaries(app.db, doc.userWhitelist ?? [], skip, limit, count)
+    )
+  })
+  .get('/:id/access/blacklist', idParamValidator, pageQueryValidator, async (ctx) => {
+    const { app } = ctx.var
+    const { id } = ctx.req.valid('param')
+    const { skip, limit, count } = ctx.req.valid('query')
+    const doc = await app.db.apps.findOne({ _id: id }, { projection: { userBlacklist: 1 } })
+    if (!doc) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
+    return ctx.json(
+      await paginateUserSummaries(app.db, doc.userBlacklist ?? [], skip, limit, count)
+    )
   })
   .put(
     '/:id/access/whitelist/mode',
@@ -224,8 +253,7 @@ export const consoleAppApi = new Hono()
     if (!wasEnabled) {
       await terminateAppTokensExceptUsers(app.db.tokens, id, updated.userWhitelist ?? uniqueIds)
     }
-    const userWhitelist = await hydrateUserSummaries(app.db, updated.userWhitelist ?? [])
-    return ctx.json({ userWhitelist })
+    return ctx.json({ count: updated.userWhitelist?.length ?? 0 })
   })
   .delete('/:id/access/whitelist/:userId', appUserParamValidator, async (ctx) => {
     const { app } = ctx.var
@@ -250,8 +278,7 @@ export const consoleAppApi = new Hono()
     )
     if (!updated) throw new BusinessError('NOT_FOUND', { msg: 'App not found' })
     await terminateAppTokensForUsers(app.db.tokens, id, uniqueIds)
-    const userBlacklist = await hydrateUserSummaries(app.db, updated.userBlacklist ?? [])
-    return ctx.json({ userBlacklist })
+    return ctx.json({ count: updated.userBlacklist?.length ?? 0 })
   })
   .delete('/:id/access/blacklist/:userId', appUserParamValidator, async (ctx) => {
     const { app } = ctx.var

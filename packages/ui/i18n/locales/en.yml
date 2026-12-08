@@ -256,12 +256,10 @@ console:
   blacklist: Blacklist
   off: Off
   search-users: Search Users
-  search-users-placeholder: Search by username, real name, email, or user ID
   search-apps: Search Applications
-  search-apps-placeholder: Search by app ID or name
-  enable-whitelist: Enable User Whitelist (Strict Mode)
-  whitelist-strict-hint: Whitelist is active in strict mode. Only listed users can log in (no bypass for admins). Removing a user immediately terminates their tokens for this app.
-  whitelist-disabled-hint: Whitelist is disabled. Any non-blacklisted user may log in (subject to per-user app restrictions).
+  enable-whitelist: Enable User Whitelist
+  whitelist-enabled-hint: Whitelist is active. Only listed users can log in (no bypass for admins). Removing a user immediately terminates their tokens for this app.
+  whitelist-disabled-hint: Whitelist is disabled. Any non-blacklisted user may log in.
   no-whitelisted-users: No users in whitelist
   blacklist-hint: Blacklisted users are always denied access (overrides whitelist) and their active tokens for this app are immediately terminated.
   no-blacklisted-users: No users in blacklist

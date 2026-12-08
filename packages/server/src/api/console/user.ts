@@ -54,14 +54,17 @@ async function assertAppsExist(db: DbManager, appIds: string[]) {
   }
 }
 
-function buildUserFilter(search?: string, disabled?: boolean): Filter<IUserDoc> {
+function buildUserFilter(
+  searchableClaims: string[],
+  search?: string,
+  disabled?: boolean
+): Filter<IUserDoc> {
   const filter: Filter<IUserDoc> = {}
   if (search) {
     const regex = { $regex: escapeRegExp(search), $options: 'i' }
     filter.$or = [
-      { 'claims.username.value': regex },
-      { 'claims.email.value': regex },
-      { _id: regex }
+      { _id: regex },
+      ...searchableClaims.map((name) => ({ [`claims.${name}.value`]: regex }))
     ]
   }
   if (disabled !== undefined) {
@@ -75,7 +78,7 @@ export const consoleUserApi = new Hono()
   .get('/', searchQueryValidator, async (ctx) => {
     const { app } = ctx.var
     const { skip, limit, count, search, disabled } = ctx.req.valid('query')
-    const filter = buildUserFilter(search, disabled)
+    const filter = buildUserFilter(app.claim.getSearchableClaimNames(), search, disabled)
     const users = await app.db.users.find(filter, { skip, limit, projection: { salt: 0 } }).toArray()
     return ctx.json({ users, count: count ? await app.db.users.countDocuments(filter) : 0 })
   })

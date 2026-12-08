@@ -5,13 +5,14 @@
     :items="filteredItems"
     :loading="loading"
     :label="label || t('console.search-apps')"
-    :placeholder="t('console.search-apps-placeholder')"
     item-value="_id"
     :item-title="formatTitle"
     multiple
     chips
     closable-chips
     clearable
+    clear-on-select
+    hide-selected
     no-filter
     hide-details
     variant="outlined"
@@ -44,6 +45,7 @@ const search = ref('')
 const loading = ref(false)
 const items = ref<IAppSummary[]>([])
 const itemCache = ref<Record<string, IAppSummary>>({})
+let requestSeq = 0
 
 const excludeSet = computed(() => new Set(props.excludeIds ?? []))
 
@@ -65,7 +67,7 @@ function formatTitle(app: IAppSummary) {
   return app.name ? `${app.name} (${app._id})` : app._id
 }
 
-async function fetchApps(query: string) {
+async function fetchApps(query: string, seq: number) {
   loading.value = true
   try {
     const resp = await api.console.app.$get({
@@ -78,6 +80,7 @@ async function fetchApps(query: string) {
     })
     await api.checkResponse(resp)
     const { apps } = await resp.json()
+    if (seq !== requestSeq) return
     const summaries: IAppSummary[] = apps.map((a) => ({
       _id: a._id,
       name: a.name,
@@ -89,23 +92,25 @@ async function fetchApps(query: string) {
       itemCache.value[app._id] = app
     }
   } catch (e) {
-    errToast.notify(e)
+    if (seq === requestSeq) errToast.notify(e)
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
-const debouncedFetch = useDebounceFn((q: string) => {
-  fetchApps(q)
+const debouncedFetch = useDebounceFn((q: string, seq: number) => {
+  if (seq !== requestSeq) return
+  fetchApps(q, seq)
 }, 250)
 
 watch(search, (val) => {
-  debouncedFetch(val ?? '')
+  const seq = ++requestSeq
+  debouncedFetch(val ?? '', seq)
 })
 
 function onFocus() {
   if (!items.value.length) {
-    fetchApps(search.value)
+    fetchApps(search.value, ++requestSeq)
   }
 }
 </script>
